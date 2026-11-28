@@ -21,7 +21,6 @@ export function mountAwards(root: HTMLElement): void {
   let nameDraft = "";
   let countDraft = String(AWARD_SETTINGS.count.default);
   let error = "";
-  let confirm: "" | "reset" = "";
 
   draw();
 
@@ -101,7 +100,6 @@ export function mountAwards(root: HTMLElement): void {
         return;
       }
       error = "";
-      confirm = "";
       game = started.game;
       store(game);
       draw();
@@ -117,10 +115,9 @@ export function mountAwards(root: HTMLElement): void {
   }
 
   function drawPlay(current: AwardsGame): void {
-    const body: HTMLElement[] = [header(), message(error)];
+    const body: HTMLElement[] = [header(resetButton()), message(error)];
     if (current.phase.kind === "results") body.push(board(current));
     else body.push(turn(current));
-    body.push(resetButton());
     const shell = el("main", { className: "shell party" }, body);
     mountSiteNav(shell);
     root.replaceChildren(shell);
@@ -164,20 +161,14 @@ export function mountAwards(root: HTMLElement): void {
   function resetButton(): HTMLButtonElement {
     const button = el("button", {
       className: "ghost",
-      text: confirm === "reset" ? "Erase and start over" : "New awards",
+      text: "New awards",
       attrs: { type: "button" },
     });
     button.addEventListener("click", () => {
-      if (confirm !== "reset") {
-        confirm = "reset";
-        error = "";
-        draw();
-        return;
-      }
+      if (!window.confirm("Start new awards? This erases the votes on this phone.")) return;
       localStorage.removeItem(KEY);
       game = null;
       names = [];
-      confirm = "";
       error = "";
       draw();
     });
@@ -193,20 +184,21 @@ export function mountAwards(root: HTMLElement): void {
       return;
     }
     error = "";
-    confirm = "";
     game = result.game;
     store(game);
     draw();
   }
 }
 
-function header(): HTMLElement {
-  return el("header", { className: "mast" }, [
+function header(extra?: HTMLElement): HTMLElement {
+  const nodes: Node[] = [
     hollyMark(),
     el("h1", {}, [document.createTextNode("Most likely"), el("span", { text: "to" })]),
     el("p", { className: "lede", text: "Pass the phone. Each vote is one tap. The titles wait until the end." }),
     el("p", { className: "countdown", text: christmasCountdown(new Date()) }),
-  ]);
+  ];
+  if (extra) nodes.push(extra);
+  return el("header", { className: "mast" }, nodes);
 }
 
 function message(text: string): HTMLParagraphElement {
