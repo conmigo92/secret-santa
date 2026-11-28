@@ -2,14 +2,19 @@ import { christmasCountdown } from "../domain/calendar";
 import { drawAssignments } from "../domain/draw";
 import { addExclusion, removeExclusion, removeParticipant } from "../domain/exclusions";
 import { encodeLink, pageUrl } from "../domain/link";
+import { parseParty, type HostParty } from "../domain/party";
 import { addParticipant } from "../domain/participants";
-import type { Exclusion, LinkPayload, Participant } from "../domain/types";
+import type { Assignment, Exclusion, LinkPayload, Participant } from "../domain/types";
 import { el, hollyMark } from "./dom";
 import { mountSiteNav } from "./site-nav";
 
+const PARTY_KEY = "secret-santa.host";
+
 export function mountOrganizer(root: HTMLElement): void {
-  let participants: Participant[] = [];
-  let exclusions: Exclusion[] = [];
+  const saved = loadParty();
+  let participants: Participant[] = saved?.participants ?? [];
+  let exclusions: Exclusion[] = saved?.exclusions ?? [];
+  let assignments: Assignment[] = saved?.assignments ?? [];
 
   const peopleList = el("ul", { className: "rows" });
   const peopleEmpty = el("p", { className: "quiet", text: "No one yet." });
@@ -67,6 +72,7 @@ export function mountOrganizer(root: HTMLElement): void {
   const budgetInput = el("input", {
     attrs: { id: "budget", name: "budget", type: "text", placeholder: "$25", autocomplete: "off" },
   });
+  budgetInput.value = saved?.budget ?? "";
   const dateInput = el("input", {
     attrs: {
       id: "exchange-date",
@@ -76,6 +82,7 @@ export function mountOrganizer(root: HTMLElement): void {
       autocomplete: "off",
     },
   });
+  dateInput.value = saved?.exchangeDate ?? "";
 
   const notes = el("div", { className: "stack" }, [
     el("h2", { text: "Note" }),
@@ -101,6 +108,11 @@ export function mountOrganizer(root: HTMLElement): void {
   ]);
   results.hidden = true;
 
+  const newParty = el("button", {
+    className: "ghost",
+    text: "New party",
+    attrs: { type: "button" },
+  });
   const shell = el("main", { className: "shell" }, [
     el("header", { className: "mast" }, [
       hollyMark(),
@@ -110,6 +122,7 @@ export function mountOrganizer(root: HTMLElement): void {
         text: "Add the people exchanging gifts, mark anyone who must not draw each other, then draw. Copy each private link to the person it names.",
       }),
       el("p", { className: "countdown", text: christmasCountdown(new Date()) }),
+      newParty,
     ]),
     personForm,
     excludeForm,
@@ -134,7 +147,9 @@ export function mountOrganizer(root: HTMLElement): void {
     nameInput.removeAttribute("aria-invalid");
     participants = added.participants;
     nameInput.value = "";
+    assignments = [];
     clearResults();
+    persist();
     sync();
     nameInput.focus();
   });
@@ -148,51 +163,54 @@ export function mountOrganizer(root: HTMLElement): void {
     }
     hide(exclusionError);
     exclusions = added.exclusions;
+    assignments = [];
     clearResults();
+    persist();
     sync();
   });
 
   for (const input of [budgetInput, dateInput]) {
     input.addEventListener("input", () => {
-      if (!results.hidden) clearResults();
+      if (!results.hidden) {
+        assignments = [];
+        clearResults();
+      }
+      persist();
     });
   }
 
+  newParty.addEventListener("click", () => {
+    if (!hasParty()) return;
+    if (!window.confirm("Start a new party? This erases the people and the links on this phone.")) return;
+    participants = [];
+    exclusions = [];
+    assignments = [];
+    budgetInput.value = "";
+    dateInput.value = "";
+    nameInput.value = "";
+    hide(nameError);
+    hide(exclusionError);
+    clearResults();
+    localStorage.removeItem(PARTY_KEY);
+    sync();
+  });
+
   drawButton.addEventListener("click", () => {
+    assignments = [];
     clearResults();
     const drawn = drawAssignments(participants, exclusions);
     if (!drawn.ok) {
+      persist();
       show(drawError, drawn.reason);
       return;
     }
-
-    const receiverByGiver = new Map(
-      drawn.assignments.map((assignment) => [assignment.giverId, assignment.receiverId]),
-    );
-    const budget = budgetInput.value.trim();
-    const exchangeDate = dateInput.value.trim();
-    linkList.replaceChildren();
-
-    for (const person of participants) {
-      const receiver = participants.find((candidate) => candidate.id === receiverByGiver.get(person.id));
-      if (!receiver) {
-        show(drawError, "The draw didn't include everyone. Try again.");
-        return;
-      }
-      const payload: LinkPayload = {
-        giverName: person.name,
-        receiverName: receiver.name,
-      };
-      if (budget) payload.budget = budget;
-      if (exchangeDate) payload.exchangeDate = exchangeDate;
-      const url = pageUrl(encodeLink(payload), location.origin, import.meta.env.BASE_URL);
-      linkList.append(linkRow(person.name, url));
-    }
-
-    results.hidden = false;
+    assignments = drawn.assignments;
+    showLinks();
+    persist();
     results.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 
+  if (assignments.length > 0) showLinks();
   sync();
 
   function sync(): void {
@@ -204,6 +222,59 @@ export function mountOrganizer(root: HTMLElement): void {
     excludeButton.disabled = !ready;
     selectA.disabled = !ready;
     selectB.disabled = !ready;
+    newParty.hidden = !hasParty();
+  }
+
+  function hasParty(): boolean {
+    return (
+      participants.length > 0 ||
+      exclusions.length > 0 ||
+      budgetInput.value !== "" ||
+      dateInput.value !== "" ||
+      assignments.length > 0
+    );
+  }
+
+  function showLinks(): void {
+    const receiverByGiver = new Map(assignments.map((assignment) => [assignment.giverId, assignment.receiverId]));
+    const budget = budgetInput.value.trim();
+    const exchangeDate = dateInput.value.trim();
+    linkList.replaceChildren();
+    for (const person of participants) {
+      const receiver = participants.find((candidate) => candidate.id === receiverByGiver.get(person.id));
+      if (!receiver) {
+        assignments = [];
+        show(drawError, "The draw didn't include everyone. Try again.");
+        results.hidden = true;
+        linkList.replaceChildren();
+        return;
+      }
+      const payload: LinkPayload = {
+        giverName: person.name,
+        receiverName: receiver.name,
+      };
+      if (budget) payload.budget = budget;
+      if (exchangeDate) payload.exchangeDate = exchangeDate;
+      const url = pageUrl(encodeLink(payload), location.origin, import.meta.env.BASE_URL);
+      linkList.append(linkRow(person.name, url));
+    }
+    hide(drawError);
+    results.hidden = false;
+  }
+
+  function persist(): void {
+    const party: HostParty = {
+      participants,
+      exclusions,
+      budget: budgetInput.value,
+      exchangeDate: dateInput.value,
+      assignments,
+    };
+    if (!hasParty()) {
+      localStorage.removeItem(PARTY_KEY);
+      return;
+    }
+    localStorage.setItem(PARTY_KEY, JSON.stringify(party));
   }
 
   function renderPeople(): void {
@@ -219,9 +290,11 @@ export function mountOrganizer(root: HTMLElement): void {
           const next = removeParticipant(participants, exclusions, person.id);
           participants = next.participants;
           exclusions = next.exclusions;
+          assignments = [];
           hide(nameError);
           hide(exclusionError);
           clearResults();
+          persist();
           sync();
         });
         return el("li", {}, [el("span", { text: person.name }), remove]);
@@ -240,8 +313,10 @@ export function mountOrganizer(root: HTMLElement): void {
         });
         remove.addEventListener("click", () => {
           exclusions = removeExclusion(exclusions, exclusion.a, exclusion.b);
+          assignments = [];
           hide(exclusionError);
           clearResults();
+          persist();
           sync();
         });
         return el("li", {}, [
@@ -334,4 +409,17 @@ function linkRow(name: string, url: string): HTMLLIElement {
 
 function text(value: string): Text {
   return document.createTextNode(value);
+}
+
+function loadParty(): HostParty | null {
+  try {
+    const raw = localStorage.getItem(PARTY_KEY);
+    if (!raw) return null;
+    const party = parseParty(JSON.parse(raw));
+    if (!party) localStorage.removeItem(PARTY_KEY);
+    return party;
+  } catch {
+    localStorage.removeItem(PARTY_KEY);
+    return null;
+  }
 }
