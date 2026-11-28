@@ -48,8 +48,8 @@ describe("most likely to", () => {
       ...round,
       votes: [
         { promptId: round.prompts[0]!, voterId: ada.id, choiceId: bea.id },
-        { promptId: round.prompts[0]!, voterId: bea.id, choiceId: ada.id },
-        { promptId: round.prompts[0]!, voterId: cal.id, choiceId: cal.id },
+        { promptId: round.prompts[0]!, voterId: bea.id, choiceId: cal.id },
+        { promptId: round.prompts[0]!, voterId: cal.id, choiceId: ada.id },
       ],
     };
     const names = titles(tied)?.filter((row) => row.titles.length > 0).map((row) => row.name);
@@ -58,9 +58,31 @@ describe("most likely to", () => {
 
   it("reads a saved game and needs two people", () => {
     const game = started();
-    const voted = cast(game, game.people[0]!.id);
+    const voted = cast(game, game.people[1]!.id);
     expect(parseAwards(JSON.parse(JSON.stringify(voted)))).toEqual(voted);
     expect(startAwards(["Ada"], 4, mulberry32(1))).toEqual({ ok: false, reason: "Add at least two people." });
     expect(voted.votes).toHaveLength(1);
+  });
+
+  it("rejects a vote for yourself", () => {
+    const game = started(["Ada", "Bea", "Cal"], 1, 2);
+    const ready = act(game, { kind: "ready" });
+    if (!ready.ok || ready.game.phase.kind !== "vote") throw new Error("ready");
+    const voter = ready.game.people[ready.game.phase.voterIndex];
+    if (!voter) throw new Error("voter");
+    const before = JSON.stringify(ready.game);
+    expect(act(ready.game, { kind: "vote", choiceId: voter.id })).toEqual({
+      ok: false,
+      reason: "You can't vote for yourself.",
+    });
+    expect(JSON.stringify(ready.game)).toBe(before);
+    const other = ready.game.people.find((person) => person.id !== voter.id);
+    if (!other) throw new Error("other");
+    const voted = cast(game, other.id);
+    const saved = JSON.parse(JSON.stringify(voted)) as { votes: { choiceId: string; voterId: string }[] };
+    const ballot = saved.votes[0];
+    if (!ballot) throw new Error("ballot");
+    ballot.choiceId = ballot.voterId;
+    expect(parseAwards(saved)).toBeNull();
   });
 });

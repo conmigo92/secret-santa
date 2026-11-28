@@ -8,7 +8,7 @@ There is no server and no account. The match is stored in the link's URL fragmen
 
 ## White Elephant
 
-Open White Elephant from the home page or the games nav. Add the players on one shared screen, then set the steal limit, the steal-back switch, and whether player 1 gets a final swap. The page shuffles a turn order. On a turn, open a gift and type what it was, or steal an opened gift. A steal limit of 0 means no stealing. Otherwise a gift locks after that many steals. With the steal-back switch on, the person who lost a gift cannot take that same gift straight back. Those rules stay on screen during the game. The game stays in this browser until you start a new one.
+Open White Elephant from the home page or the games nav. Add the players on one shared screen, then set the steal limit, the steal-back switch, and whether player 1 gets a final swap. The page shuffles a turn order. On a turn, tap Open gift and then type what it was, or steal an opened gift. A steal limit of 0 means no stealing. Otherwise a gift locks after that many steals. With the steal-back switch on, the person who lost a gift cannot take that same gift straight back. Those rules stay on screen during the game. The game stays in this browser until you start a new one.
 
 ## Run
 
@@ -52,4 +52,4 @@ Open Would You Rather from the home page or the games nav. The prompts are shuff
 
 ## Most Likely To
 
-Open Most Likely To from the home page or the games nav. The host adds the names and sets how many awards to give. Pass the phone. Each person picks someone for that prompt. After the last vote, the page lists the titles each person won. A tie gives the title to everyone who tied. The awards stay in this browser until you start new ones.
+Open Most Likely To from the home page or the games nav. The host adds the names and sets how many awards to give. Pass the phone. Each person picks someone else for that prompt. After the last vote, the page lists the titles each person won. A tie gives the title to everyone who tied. The awards stay in this browser until you start new ones.

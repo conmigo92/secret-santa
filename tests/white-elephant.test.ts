@@ -340,4 +340,36 @@ describe("white elephant", () => {
       if (!started.ok) expect(started.reason).toBe("Set the steal limit from 0 to 9.");
     }
   });
+
+  it("opens a gift before asking what was inside", () => {
+    const first = game(people, { stealLimit: 3, finalSwap: true }, 4);
+    const opener = orderNames(first)[0] ?? "";
+    const before = JSON.stringify(first);
+    const blank = act(first, { kind: "open", label: "   " });
+    expect(blank.ok).toBe(true);
+    if (!blank.ok || blank.game.phase.kind !== "naming") return;
+    expect(blank.game.gifts).toEqual([]);
+    expect(currentName(blank.game)).toBe(opener);
+    expect(act(blank.game, { kind: "steal", giftId: "missing" })).toEqual({
+      ok: false,
+      reason: "Say what was inside first.",
+    });
+    expect(act(blank.game, { kind: "open", label: "hat" })).toEqual({
+      ok: false,
+      reason: "Say what was inside first.",
+    });
+    expect(act(blank.game, { kind: "name", label: "  " })).toEqual({
+      ok: false,
+      reason: "Enter what was in the gift.",
+    });
+    expect(act(first, { kind: "name", label: "mug" })).toEqual({ ok: false, reason: "Open a gift first." });
+    expect(JSON.stringify(first)).toBe(before);
+    const named = act(blank.game, { kind: "name", label: " mug " });
+    expect(named.ok).toBe(true);
+    if (!named.ok) return;
+    expect(holder(named.game, "mug")).toBe(opener);
+    expect(currentName(named.game)).toBe(orderNames(first)[1]);
+    expect(parseElephant(JSON.parse(JSON.stringify(blank.game)))).toEqual(blank.game);
+    expect(parseElephant(JSON.parse(JSON.stringify(named.game)))).toEqual(named.game);
+  });
 });

@@ -184,7 +184,8 @@ export function mountWhiteElephant(root: HTMLElement): void {
       message(error),
     ];
 
-    if (current.phase.kind === "playing") body.push(openForm());
+    if (current.phase.kind === "playing") body.push(openButton());
+    if (current.phase.kind === "naming") body.push(nameForm());
     if (current.phase.kind === "finalSwap") {
       const keep = el("button", { className: "primary", text: "Keep your gift", attrs: { type: "button" } });
       keep.addEventListener("click", () => apply({ kind: "keep" }));
@@ -201,13 +202,19 @@ export function mountWhiteElephant(root: HTMLElement): void {
     ]);
     mountSiteNav(shell);
     root.replaceChildren(shell);
-    if (current.phase.kind === "playing") {
+    if (current.phase.kind === "naming") {
       const label = shell.querySelector("#gift-label");
       if (label instanceof HTMLInputElement) label.focus();
     }
   }
 
-  function openForm(): HTMLFormElement {
+  function openButton(): HTMLButtonElement {
+    const button = el("button", { className: "primary", text: "Open gift", attrs: { type: "button" } });
+    button.addEventListener("click", () => apply({ kind: "open", label: "" }));
+    return button;
+  }
+
+  function nameForm(): HTMLFormElement {
     const input = el("input", {
       attrs: { id: "gift-label", name: "gift-label", type: "text", maxlength: "40", autocomplete: "off" },
     });
@@ -218,11 +225,11 @@ export function mountWhiteElephant(root: HTMLElement): void {
     const form = el("form", { className: "open-form" }, [
       el("label", { text: "What was inside?", attrs: { for: "gift-label" } }),
       input,
-      el("button", { className: "primary", text: "Open gift", attrs: { type: "submit" } }),
+      el("button", { className: "primary", text: "Name it", attrs: { type: "submit" } }),
     ]);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      apply({ kind: "open", label: input.value });
+      apply({ kind: "name", label: input.value });
     });
     return form;
   }
@@ -252,7 +259,11 @@ export function mountWhiteElephant(root: HTMLElement): void {
     const row = el("div", { className: "gift-line" }, [
       el("span", { text: `${holderName} has ${gift.label}` }),
     ]);
-    if (phase.kind === "done" || (phase.kind === "finalSwap" && gift.holderId === phase.currentId)) {
+    if (
+      phase.kind === "done" ||
+      phase.kind === "naming" ||
+      (phase.kind === "finalSwap" && gift.holderId === phase.currentId)
+    ) {
       return el("li", {}, [row]);
     }
     const locked = gift.steals >= current.rules.stealLimit;
@@ -349,6 +360,7 @@ function heading(current: ElephantGame): string {
   if (phase.kind === "done") return "Who got what";
   const name = current.players.find((player) => player.id === phase.currentId)?.name ?? "";
   if (phase.kind === "finalSwap") return `${name}, final swap`;
+  if (phase.kind === "naming") return `${name}, what was inside?`;
   return `${name}'s turn`;
 }
 

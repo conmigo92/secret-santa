@@ -13,7 +13,7 @@ export interface ActTeam {
 }
 
 export type ActPhase =
-  | { kind: "hidden"; teamIndex: number; card: ActCard; endsAt: number }
+  | { kind: "hidden"; teamIndex: number; card: ActCard; leftMs: number | null }
   | { kind: "show"; teamIndex: number; card: ActCard; endsAt: number }
   | { kind: "board" };
 
@@ -41,10 +41,10 @@ export interface ActSetup {
 }
 
 export type ActAction =
-  | { kind: "reveal" }
-  | { kind: "score"; now: number }
-  | { kind: "skip" }
-  | { kind: "pass"; now: number }
+  | { kind: "reveal"; now: number }
+  | { kind: "score" }
+  | { kind: "skip"; now: number }
+  | { kind: "pass" }
   | { kind: "end" };
 
 export type ActResult = { ok: true; game: ActGame } | { ok: false; reason: string };
@@ -90,7 +90,7 @@ export function startCharades(setup: ActSetup, rng: Rng, now: number): ActResult
       teams: names.map((name) => ({ id: crypto.randomUUID(), name, score: 0 })),
       seconds: setup.seconds,
       draw: deck.slice(1),
-      phase: { kind: "hidden", teamIndex: 0, card: first, endsAt: now + setup.seconds * 1000 },
+      phase: { kind: "hidden", teamIndex: 0, card: first, leftMs: null },
     },
   };
 }
@@ -98,20 +98,20 @@ export function startCharades(setup: ActSetup, rng: Rng, now: number): ActResult
 export function act(game: ActGame, action: ActAction): ActResult {
   switch (action.kind) {
     case "reveal":
-      return reveal(game);
+      return reveal(game, action.now);
     case "score":
-      return score(game, action.now);
+      return score(game);
     case "skip":
-      return skip(game);
+      return skip(game, action.now);
     case "pass":
-      return pass(game, action.now);
+      return pass(game);
     case "end":
       return end(game);
   }
 }
 
 export function timeUp(game: ActGame, now: number): boolean {
-  return game.phase.kind !== "board" && now >= game.phase.endsAt;
+  return game.phase.kind === "show" && now >= game.phase.endsAt;
 }
 
 export function standings(game: ActGame): ActTeam[] {
@@ -128,37 +128,47 @@ export function parseCharades(value: unknown): ActGame | null {
   if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < ACT_SETTINGS.seconds.min || seconds > ACT_SETTINGS.seconds.max) {
     return null;
   }
-  const phase = parsePhase(value.phase, teams.length);
+  const phase = parsePhase(value.phase, teams.length, seconds);
   if (!phase) return null;
   return { mode: value.mode, teams, seconds, draw, phase };
 }
 
-function reveal(game: ActGame): ActResult {
+function reveal(game: ActGame, now: number): ActResult {
   if (game.phase.kind === "board") return { ok: false, reason: "The game is already over." };
   if (game.phase.kind === "show") return { ok: false, reason: "The word is already up." };
-  return { ok: true, game: clone(game, { ...game.phase, kind: "show" }) };
+  if (!Number.isFinite(now)) return { ok: false, reason: "Set a clock time." };
+  const leftMs = game.phase.leftMs ?? game.seconds * 1000;
+  return {
+    ok: true,
+    game: clone(game, {
+      kind: "show",
+      teamIndex: game.phase.teamIndex,
+      card: game.phase.card,
+      endsAt: now + leftMs,
+    }),
+  };
 }
 
-function score(game: ActGame, now: number): ActResult {
+function score(game: ActGame): ActResult {
   if (game.phase.kind === "board") return { ok: false, reason: "The game is already over." };
   if (game.phase.kind === "hidden") return { ok: false, reason: "Show the word first." };
-  if (!Number.isFinite(now)) return { ok: false, reason: "Set a clock time." };
   const teamIndex = game.phase.teamIndex;
   const teams = game.teams.map((team, index) =>
     index === teamIndex ? { ...team, score: team.score + 1 } : team,
   );
-  return advance({ ...game, teams }, nextTeam(game), now, true);
+  return advance({ ...game, teams }, nextTeam(game), null);
 }
 
-function skip(game: ActGame): ActResult {
-  if (game.phase.kind === "board") return { ok: false, reason: "The game is already over." };
-  return advance(game, game.phase.teamIndex, game.phase.endsAt, false);
-}
-
-function pass(game: ActGame, now: number): ActResult {
+function skip(game: ActGame, now: number): ActResult {
   if (game.phase.kind === "board") return { ok: false, reason: "The game is already over." };
   if (!Number.isFinite(now)) return { ok: false, reason: "Set a clock time." };
-  return advance(game, nextTeam(game), now, true);
+  const leftMs = game.phase.kind === "hidden" ? game.phase.leftMs : Math.max(0, game.phase.endsAt - now);
+  return advance(game, game.phase.teamIndex, leftMs);
+}
+
+function pass(game: ActGame): ActResult {
+  if (game.phase.kind === "board") return { ok: false, reason: "The game is already over." };
+  return advance(game, nextTeam(game), null);
 }
 
 function end(game: ActGame): ActResult {
@@ -166,15 +176,14 @@ function end(game: ActGame): ActResult {
   return { ok: true, game: clone(game, { kind: "board" }) };
 }
 
-function advance(game: ActGame, teamIndex: number, now: number, fresh: boolean): ActResult {
+function advance(game: ActGame, teamIndex: number, leftMs: number | null): ActResult {
   const card = game.draw[0];
   if (!card || game.phase.kind === "board") return { ok: true, game: clone(game, { kind: "board" }) };
-  const endsAt = fresh ? now + game.seconds * 1000 : game.phase.endsAt;
   return {
     ok: true,
     game: clone(
       { ...game, draw: game.draw.slice(1) },
-      { kind: "hidden", teamIndex, card, endsAt },
+      { kind: "hidden", teamIndex, card, leftMs },
     ),
   };
 }
@@ -229,21 +238,35 @@ function parseCard(value: unknown): ActCard | null {
   return { word: value.word, difficulty: value.difficulty };
 }
 
-function parsePhase(value: unknown, teamCount: number): ActPhase | null {
+function parsePhase(value: unknown, teamCount: number, seconds: number): ActPhase | null {
   if (!isRecord(value) || typeof value.kind !== "string") return null;
   if (value.kind === "board") {
     if (!exactKeys(value, ["kind"])) return null;
     return { kind: "board" };
   }
-  if (value.kind !== "hidden" && value.kind !== "show") return null;
-  if (!exactKeys(value, ["kind", "teamIndex", "card", "endsAt"])) return null;
-  if (typeof value.teamIndex !== "number" || !Number.isInteger(value.teamIndex) || value.teamIndex < 0 || value.teamIndex >= teamCount) {
-    return null;
+  if (value.kind === "hidden") {
+    if (!exactKeys(value, ["kind", "teamIndex", "card", "leftMs"])) return null;
+    if (!teamIndexOk(value.teamIndex, teamCount)) return null;
+    if (!leftMsOk(value.leftMs, seconds)) return null;
+    const card = parseCard(value.card);
+    if (!card) return null;
+    return { kind: "hidden", teamIndex: value.teamIndex, card, leftMs: value.leftMs };
   }
+  if (value.kind !== "show" || !exactKeys(value, ["kind", "teamIndex", "card", "endsAt"])) return null;
+  if (!teamIndexOk(value.teamIndex, teamCount)) return null;
   if (typeof value.endsAt !== "number" || !Number.isFinite(value.endsAt)) return null;
   const card = parseCard(value.card);
   if (!card) return null;
-  return { kind: value.kind, teamIndex: value.teamIndex, card, endsAt: value.endsAt };
+  return { kind: "show", teamIndex: value.teamIndex, card, endsAt: value.endsAt };
+}
+
+function teamIndexOk(value: unknown, teamCount: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < teamCount;
+}
+
+function leftMsOk(value: unknown, seconds: number): value is number | null {
+  if (value === null) return true;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= seconds * 1000;
 }
 
 function shuffle<T>(items: readonly T[], rng: Rng): T[] {

@@ -83,6 +83,7 @@ export function act(game: AwardsGame, action: AwardsAction): AwardsResult {
   const promptId = game.prompts[game.phase.promptIndex];
   const voter = game.people[game.phase.voterIndex];
   if (!promptId || !voter) return { ok: false, reason: "That vote is not in this game." };
+  if (action.choiceId === voter.id) return { ok: false, reason: "You can't vote for yourself." };
   const votes = [...game.votes, { promptId, voterId: voter.id, choiceId: action.choiceId }];
   const voterIndex = game.phase.voterIndex + 1;
   if (voterIndex < game.people.length) {
@@ -171,7 +172,7 @@ function parseVotes(value: unknown, people: Set<string>, prompts: Set<string>): 
     if (!isRecord(item) || !exactKeys(item, ["promptId", "voterId", "choiceId"])) return null;
     if (typeof item.promptId !== "string" || !prompts.has(item.promptId)) return null;
     if (typeof item.voterId !== "string" || !people.has(item.voterId)) return null;
-    if (typeof item.choiceId !== "string" || !people.has(item.choiceId)) return null;
+    if (typeof item.choiceId !== "string" || !people.has(item.choiceId) || item.choiceId === item.voterId) return null;
     votes.push({ promptId: item.promptId, voterId: item.voterId, choiceId: item.choiceId });
   }
   return votes;

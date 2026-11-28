@@ -197,25 +197,26 @@ export function mountCharades(root: HTMLElement): void {
     const phase = current.phase;
     if (phase.kind === "board") return el("div");
     const team = current.teams[phase.teamIndex]?.name ?? "";
+    const remaining = phase.kind === "show" ? phase.endsAt - Date.now() : (phase.leftMs ?? current.seconds * 1000);
     const block = el("div", { className: "stack" }, [
       el("h2", { text: `${team}'s turn` }),
-      el("p", { className: "timer", text: formatTime(phase.endsAt - Date.now()) }),
+      el("p", { className: "timer", text: formatTime(remaining) }),
       el("p", { className: "quiet", text: phase.card.difficulty[0]!.toUpperCase() + phase.card.difficulty.slice(1) }),
     ]);
     if (phase.kind === "hidden") {
       const show = el("button", { className: "primary", text: "Show word", attrs: { type: "button" } });
-      show.addEventListener("click", () => apply({ kind: "reveal" }));
+      show.addEventListener("click", () => apply({ kind: "reveal", now: Date.now() }));
       block.append(el("p", { className: "quiet", text: "The guessers look away." }), show);
     } else {
       block.append(el("p", { className: "secret-word", text: phase.card.word }));
       const got = el("button", { className: "primary", text: "Got it", attrs: { type: "button" } });
-      got.addEventListener("click", () => apply({ kind: "score", now: Date.now() }));
+      got.addEventListener("click", () => apply({ kind: "score" }));
       block.append(got);
     }
     const skip = el("button", { className: "ghost", text: "Skip", attrs: { type: "button" } });
-    skip.addEventListener("click", () => apply({ kind: "skip" }));
+    skip.addEventListener("click", () => apply({ kind: "skip", now: Date.now() }));
     const next = el("button", { className: "ghost", text: "Next team", attrs: { type: "button" } });
-    next.addEventListener("click", () => apply({ kind: "pass", now: Date.now() }));
+    next.addEventListener("click", () => apply({ kind: "pass" }));
     block.append(skip, next, endButton());
     return block;
   }
@@ -295,9 +296,9 @@ export function mountCharades(root: HTMLElement): void {
 
   function armClock(): void {
     window.clearInterval(clock);
-    if (!game || game.phase.kind === "board") return;
+    if (!game || game.phase.kind !== "show") return;
     clock = window.setInterval(() => {
-      if (!game || game.phase.kind === "board") return;
+      if (!game || game.phase.kind !== "show") return;
       const node = root.querySelector(".timer");
       if (node) node.textContent = formatTime(game.phase.endsAt - Date.now());
       if (timeUp(game, Date.now()) && node) node.classList.add("is-up");

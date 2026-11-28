@@ -138,13 +138,15 @@ export function mountAwards(root: HTMLElement): void {
       block.append(el("p", { className: "quiet", text: `Pass the phone to ${name}.` }), ready);
       return block;
     }
+    const voterId = current.people[phase.voterIndex]?.id;
     const picks = el("div", { className: "point-row" });
     for (const person of current.people) {
+      if (person.id === voterId) continue;
       const button = el("button", { className: "primary", text: person.name, attrs: { type: "button" } });
       button.addEventListener("click", () => apply({ kind: "vote", choiceId: person.id }));
       picks.append(button);
     }
-    block.append(el("p", { className: "quiet", text: `${name}, pick someone.` }), picks);
+    block.append(el("p", { className: "quiet", text: `${name}, pick someone else.` }), picks);
     return block;
   }
 

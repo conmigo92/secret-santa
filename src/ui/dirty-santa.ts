@@ -199,13 +199,9 @@ export function mountDirtySanta(root: HTMLElement): void {
   function drawPlay(): void {
     if (!game) return;
     const current = game;
-    const parts: HTMLElement[] = [
-      timerBlock(current),
-      activeRules(current),
-      legend(current),
-      viewSwitch(),
-      seats(current),
-    ];
+    const parts: HTMLElement[] = [timerBlock(current), activeRules(current)];
+    const player = actorLine(current);
+    if (player) parts.push(player);
 
     if (lastFace !== null) {
       parts.push(el("p", { className: "die-face", text: String(lastFace) }));
@@ -262,11 +258,21 @@ export function mountDirtySanta(root: HTMLElement): void {
     if (current.phase.kind === "between") parts.push(between(current));
     if (current.phase.kind === "done") parts.push(finalList(current));
     parts.push(message(error));
-    parts.push(resetButton());
+    parts.push(viewSwitch(), seats(current), legend(current), resetButton());
 
     const shell = el("main", { className: "shell party" }, [header(), el("div", { className: "stack" }, parts)]);
     mountSiteNav(shell);
     root.replaceChildren(shell);
+    window.scrollTo(0, 0);
+  }
+
+  function actorLine(current: DiceGame): HTMLElement | null {
+    if (current.phase.kind !== "rolling" && current.phase.kind !== "chooseSwap") return null;
+    const seat = current.seats[current.turn];
+    if (!seat) return null;
+    const gift = current.gifts.find((item) => item.id === seat.giftId);
+    const holding = gift ? `, gift ${gift.number}` : "";
+    return el("h2", { text: `${seat.name}${holding}` });
   }
 
   function between(current: DiceGame): HTMLElement {
@@ -519,7 +525,7 @@ function legend(game: DiceGame): HTMLElement {
   for (const face of DICE_FACES) {
     list.append(el("li", { text: `${face}. ${EFFECT_LABEL[game.faces[face]]}` }));
   }
-  return el("div", {}, [el("h2", { text: "Die faces" }), list]);
+  return el("details", { className: "die-key" }, [el("summary", { text: "Die faces" }), list]);
 }
 
 function place(index: number, count: number): { left: string; top: string } {
