@@ -34,6 +34,7 @@ export interface ElephantGift {
 
 export type ElephantPhase =
   | { kind: "playing"; currentId: string; bannedGiftId: string | null; nextOrder: number }
+  | { kind: "naming"; currentId: string; nextOrder: number }
   | { kind: "finalSwap"; currentId: string }
   | { kind: "done" };
 
@@ -46,6 +47,7 @@ export interface ElephantGame {
 
 export type ElephantAction =
   | { kind: "open"; label: string }
+  | { kind: "name"; label: string }
   | { kind: "steal"; giftId: string }
   | { kind: "keep" };
 
@@ -96,6 +98,8 @@ export function act(game: ElephantGame, action: ElephantAction): ElephantResult 
       return keep(game);
     case "open":
       return openGift(game, action.label);
+    case "name":
+      return nameGift(game, action.label);
     case "steal":
       return steal(game, action.giftId);
     default: {
@@ -121,7 +125,7 @@ export function parseElephant(data: unknown): ElephantGame | null {
 
   const phase = parsePhase(data.phase, playerIds, giftIds);
   if (!phase) return null;
-  if (phase.kind === "playing") {
+  if (phase.kind === "playing" || phase.kind === "naming") {
     if (phase.nextOrder < 1 || phase.nextOrder > players.length) return null;
     if (gifts.length !== phase.nextOrder - 1) return null;
     if (gifts.some((gift) => gift.holderId === phase.currentId)) return null;
@@ -140,9 +144,19 @@ function keep(game: ElephantGame): ElephantResult {
 }
 
 function openGift(game: ElephantGame, rawLabel: string): ElephantResult {
+  if (game.phase.kind === "naming") return { ok: false, reason: "Say what was inside first." };
   if (game.phase.kind !== "playing") return { ok: false, reason: "Every gift is already open." };
   const label = normalizeName(rawLabel);
-  if (!label) return { ok: false, reason: "Enter what was in the gift." };
+  if (!label) {
+    return {
+      ok: true,
+      game: nextGame(game, game.gifts, {
+        kind: "naming",
+        currentId: game.phase.currentId,
+        nextOrder: game.phase.nextOrder,
+      }),
+    };
+  }
   if ([...label].length > MAX_TEXT) {
     return { ok: false, reason: "Use a shorter label (40 characters or fewer)." };
   }
@@ -154,6 +168,27 @@ function openGift(game: ElephantGame, rawLabel: string): ElephantResult {
     steals: 0,
   };
   const opened = advanceAfterOpen({ ...game, gifts: [...game.gifts, gift] }, game.phase);
+  if (!opened) return { ok: false, reason: "The game is over." };
+  return { ok: true, game: opened };
+}
+
+function nameGift(game: ElephantGame, rawLabel: string): ElephantResult {
+  if (game.phase.kind !== "naming") return { ok: false, reason: "Open a gift first." };
+  const label = normalizeName(rawLabel);
+  if (!label) return { ok: false, reason: "Enter what was in the gift." };
+  if ([...label].length > MAX_TEXT) {
+    return { ok: false, reason: "Use a shorter label (40 characters or fewer)." };
+  }
+  const gift: ElephantGift = {
+    id: crypto.randomUUID(),
+    label,
+    holderId: game.phase.currentId,
+    steals: 0,
+  };
+  const opened = advanceAfterOpen(
+    { ...game, gifts: [...game.gifts, gift] },
+    { kind: "playing", currentId: game.phase.currentId, bannedGiftId: null, nextOrder: game.phase.nextOrder },
+  );
   if (!opened) return { ok: false, reason: "The game is over." };
   return { ok: true, game: opened };
 }
@@ -178,6 +213,7 @@ function advanceAfterOpen(game: ElephantGame, phase: Playing): ElephantGame | nu
 
 function steal(game: ElephantGame, giftId: string): ElephantResult {
   const phase = game.phase;
+  if (phase.kind === "naming") return { ok: false, reason: "Say what was inside first." };
   if (phase.kind === "done") return { ok: false, reason: "The game is over." };
   const gift = game.gifts.find((item) => item.id === giftId);
   if (!gift) return { ok: false, reason: "That gift isn't open." };
@@ -320,6 +356,12 @@ function parsePhase(value: unknown, playerIds: Set<string>, giftIds: Set<string>
   if (value.kind === "done") {
     if (!exactKeys(value, ["kind"])) return null;
     return { kind: "done" };
+  }
+  if (value.kind === "naming") {
+    if (!exactKeys(value, ["kind", "currentId", "nextOrder"])) return null;
+    if (typeof value.currentId !== "string" || !playerIds.has(value.currentId)) return null;
+    if (typeof value.nextOrder !== "number" || !Number.isInteger(value.nextOrder)) return null;
+    return { kind: "naming", currentId: value.currentId, nextOrder: value.nextOrder };
   }
   if (typeof value.currentId !== "string" || !playerIds.has(value.currentId)) return null;
   if (value.kind === "finalSwap") {
