@@ -71,6 +71,22 @@ ol.turn-order ::marker {
   gap: 0.5rem;
 }
 
+.die-key {
+  margin: 0.2rem 0 0;
+}
+
+.die-key summary {
+  font-weight: 600;
+  font-size: 1.55rem;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.die-key .rows {
+  margin-top: 0.55rem;
+}
+
 .rules {
   display: flex;
   flex-wrap: wrap;
