@@ -20,7 +20,6 @@ export function mountSweater(root: HTMLElement): void {
   let names: string[] = [];
   let nameDraft = "";
   let error = "";
-  let confirm: "" | "reset" = "";
 
   draw();
 
@@ -89,7 +88,6 @@ export function mountSweater(root: HTMLElement): void {
         return;
       }
       error = "";
-      confirm = "";
       game = started.game;
       store(game);
       draw();
@@ -100,13 +98,12 @@ export function mountSweater(root: HTMLElement): void {
   }
 
   function drawPlay(current: SweaterGame): void {
-    const body = [header(), message(error)];
+    const body = [header(resetButton()), message(error)];
     const phase = current.phase;
     if (phase.kind === "cover") body.push(cover(current, phase.voterIndex));
     else if (phase.kind === "ballot") body.push(ballot(current, phase.voterIndex));
     else if (phase.kind === "sealed") body.push(sealed());
     else body.push(reveal(current));
-    body.push(resetButton());
     const shell = el("main", { className: "shell party" }, body);
     mountSiteNav(shell);
     root.replaceChildren(shell);
@@ -187,21 +184,15 @@ export function mountSweater(root: HTMLElement): void {
   function resetButton(): HTMLButtonElement {
     const button = el("button", {
       className: "ghost",
-      text: confirm === "reset" ? "Erase and start over" : "New contest",
+      text: "New contest",
       attrs: { type: "button" },
     });
     button.addEventListener("click", () => {
-      if (confirm !== "reset") {
-        confirm = "reset";
-        error = "";
-        draw();
-        return;
-      }
+      if (!window.confirm("Start a new contest? This erases the votes on this phone.")) return;
       localStorage.removeItem(KEY);
       game = null;
       names = [];
       nameDraft = "";
-      confirm = "";
       error = "";
       draw();
     });
@@ -217,20 +208,21 @@ export function mountSweater(root: HTMLElement): void {
       return;
     }
     error = "";
-    confirm = "";
     game = result.game;
     store(game);
     draw();
   }
 }
 
-function header(): HTMLElement {
-  return el("header", { className: "mast" }, [
+function header(extra?: HTMLElement): HTMLElement {
+  const nodes: Node[] = [
     hollyMark(),
     el("h1", {}, [document.createTextNode("Ugly"), el("span", { text: "Sweater" })]),
     el("p", { className: "lede", text: "Pass the phone. One vote each. The winners stay hidden until the end." }),
     el("p", { className: "countdown", text: christmasCountdown(new Date()) }),
-  ]);
+  ];
+  if (extra) nodes.push(extra);
+  return el("header", { className: "mast" }, nodes);
 }
 
 function message(text: string): HTMLParagraphElement {

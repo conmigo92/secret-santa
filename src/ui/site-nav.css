@@ -1,3 +1,21 @@
+html {
+  scroll-padding-top: calc(0.65rem + 44px);
+}
+
+h1,
+h2,
+h3,
+p,
+li,
+label,
+button,
+a,
+input,
+select,
+textarea {
+  scroll-margin-top: 0.85rem;
+}
+
 .site-nav-toggle {
   position: fixed;
   z-index: 3;
@@ -12,7 +30,7 @@
   padding: 0;
   border: 1px solid rgb(240 200 75 / 42%);
   border-radius: 0.7rem;
-  background: rgb(12 36 24 / 92%);
+  background: var(--holly-deep);
   color: var(--gold);
   box-shadow: none;
 }

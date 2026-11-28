@@ -31,7 +31,7 @@
   font-size: clamp(0.64rem, 3.55cqi, 1rem);
   line-height: 1.1;
   text-align: center;
-  hyphens: auto;
+  hyphens: none;
   overflow-wrap: normal;
   box-shadow: none;
 }
