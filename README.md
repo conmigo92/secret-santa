@@ -52,4 +52,4 @@ Open Would You Rather from the home page or the games nav. The prompts are shuff
 
 ## Most Likely To
 
-Open Most Likely To from the home page or the games nav. The host adds the names and sets how many awards to give. Pass the phone. Each person picks someone for that prompt. After the last vote, the page lists the titles each person won. A tie gives the title to everyone who tied. The awards stay in this browser until you start new ones.
+Open Most Likely To from the home page or the games nav. The host adds the names and sets how many awards to give. Pass the phone. Each person picks someone else for that prompt. After the last vote, the page lists the titles each person won. A tie gives the title to everyone who tied. The awards stay in this browser until you start new ones.
