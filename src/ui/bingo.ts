@@ -94,9 +94,29 @@ function mountHost(root: HTMLElement): void {
       const card = cardFromToken(token);
       if (!card) continue;
       const url = cardUrl(token, location.origin, import.meta.env.BASE_URL);
-      const input = el("input", { attrs: { type: "text", readonly: "true", value: url } });
+      const name = `Card ${card.seed.slice(0, 4)}`;
+      const input = el("input", {
+        attrs: { type: "text", readonly: "true", value: url, "aria-label": `Link for ${name}` },
+      });
+      const status = el("p", { className: "status", attrs: { "aria-live": "polite" } });
+      const copy = el("button", { className: "ghost", text: "Copy", attrs: { type: "button" } });
+      copy.addEventListener("click", () => {
+        void navigator.clipboard.writeText(url).then(
+          () => {
+            status.textContent = "Copied";
+            window.setTimeout(() => {
+              status.textContent = "";
+            }, 1600);
+          },
+          () => {
+            input.focus();
+            input.select();
+            status.textContent = "Select the link and copy it.";
+          },
+        );
+      });
       const open = el("a", { className: "primary", text: "Open", attrs: { href: url } });
-      list.append(el("li", {}, [el("span", { className: "who", text: `Card ${card.seed.slice(0, 4)}` }), input, open]));
+      list.append(el("li", {}, [el("span", { className: "who", text: name }), input, copy, open, status]));
     }
 
     const shell = el("main", { className: "shell party" }, [
