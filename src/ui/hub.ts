@@ -39,21 +39,20 @@ export function mountHub(root: HTMLElement): void {
       el("div", { className: "box-front" }),
       el("div", { className: "box-lid" }, [el("div", { className: "bow-seat" }, [bowMark()])]),
     ]),
-    el("div", { className: "box-body" }, [
-      el("header", { className: "mast" }, [
-        el("h1", { text: SITE_NAME }),
-        el("p", {
-          className: "lede",
-          text: "Pick a game and play in this browser. Nobody needs an account.",
-        }),
-      ]),
-      cards,
-      replay,
-    ]),
+    el("div", { className: "box-body" }, [cards, replay]),
   ]);
   replay.addEventListener("click", () => restartOpening(box));
 
-  const shell = el("main", { className: "shell hub" }, [box]);
+  const shell = el("main", { className: "shell hub" }, [
+    el("header", { className: "mast" }, [
+      el("h1", { text: SITE_NAME }),
+      el("p", {
+        className: "lede",
+        text: "Pick a game and play in this browser. Nobody needs an account.",
+      }),
+    ]),
+    box,
+  ]);
   mountSiteNav(shell);
   root.replaceChildren(el("div", { className: "hub-clip" }, [shell]));
 }
