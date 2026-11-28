@@ -56,50 +56,67 @@ describe("charades", () => {
 
   it("hides the word until reveal, then scores the team and moves on", () => {
     const game = started(3, { seconds: 60 }, 5_000);
-    expect(game.phase).toMatchObject({ kind: "hidden", teamIndex: 0, endsAt: 65_000 });
+    expect(game.phase).toMatchObject({ kind: "hidden", teamIndex: 0, leftMs: null });
+    expect(timeUp(game, 65_000)).toBe(false);
     const before = JSON.stringify(game);
-    expect(act(game, { kind: "score", now: 6_000 })).toEqual({ ok: false, reason: "Show the word first." });
+    expect(act(game, { kind: "score" })).toEqual({ ok: false, reason: "Show the word first." });
     expect(JSON.stringify(game)).toBe(before);
-    const shown = act(game, { kind: "reveal" });
+    const shown = act(game, { kind: "reveal", now: 20_000 });
     expect(shown.ok).toBe(true);
     if (!shown.ok || shown.game.phase.kind !== "show") return;
+    expect(shown.game.phase.endsAt).toBe(80_000);
+    expect(timeUp(shown.game, 80_000)).toBe(true);
     const word = shown.game.phase.card.word;
-    const scored = act(shown.game, { kind: "score", now: 8_000 });
+    const scored = act(shown.game, { kind: "score" });
     expect(scored.ok).toBe(true);
     if (!scored.ok || scored.game.phase.kind === "board") return;
     expect(scored.game.teams[0]?.score).toBe(1);
-    expect(scored.game.phase).toMatchObject({ kind: "hidden", teamIndex: 1, endsAt: 68_000 });
+    expect(scored.game.phase).toMatchObject({ kind: "hidden", teamIndex: 1, leftMs: null });
+    expect(timeUp(scored.game, 200_000)).toBe(false);
     expect(scored.game.phase.card.word).not.toBe(word);
   });
 
-  it("skips to a new word for the same team and keeps the deadline", () => {
+  it("skips to a new word for the same team and keeps the time left", () => {
     const game = started(4, { seconds: 45 }, 1_000);
     if (game.phase.kind === "board") throw new Error("phase");
-    const skipped = act(game, { kind: "skip" });
+    const skipped = act(game, { kind: "skip", now: 30_000 });
     expect(skipped.ok).toBe(true);
-    if (!skipped.ok || skipped.game.phase.kind === "board") return;
+    if (!skipped.ok || skipped.game.phase.kind !== "hidden") return;
     expect(skipped.game.phase.teamIndex).toBe(0);
-    expect(skipped.game.phase.endsAt).toBe(game.phase.endsAt);
+    expect(skipped.game.phase.leftMs).toBeNull();
     expect(skipped.game.phase.card.word).not.toBe(game.phase.card.word);
     expect(skipped.game.teams.every((team) => team.score === 0)).toBe(true);
+    const shown = act(skipped.game, { kind: "reveal", now: 2_000 });
+    if (!shown.ok || shown.game.phase.kind !== "show") throw new Error("reveal");
+    const during = act(shown.game, { kind: "skip", now: 12_000 });
+    if (!during.ok || during.game.phase.kind !== "hidden") throw new Error("skip");
+    expect(during.game.phase.leftMs).toBe(35_000);
+    expect(timeUp(during.game, 99_000)).toBe(false);
+    const resumed = act(during.game, { kind: "reveal", now: 20_000 });
+    if (!resumed.ok || resumed.game.phase.kind !== "show") throw new Error("resume");
+    expect(resumed.game.phase.endsAt).toBe(55_000);
   });
 
-  it("passes the turn without a point and starts a new timer", () => {
+  it("passes the turn without a point and waits to start the next timer", () => {
     const game = started(5);
-    const passed = act(game, { kind: "pass", now: 20_000 });
+    const passed = act(game, { kind: "pass" });
     expect(passed.ok).toBe(true);
-    if (!passed.ok || passed.game.phase.kind === "board") return;
+    if (!passed.ok || passed.game.phase.kind !== "hidden") return;
     expect(passed.game.phase.teamIndex).toBe(1);
-    expect(passed.game.phase.endsAt).toBe(80_000);
+    expect(passed.game.phase.leftMs).toBeNull();
+    expect(timeUp(passed.game, 80_000)).toBe(false);
     expect(passed.game.teams.every((team) => team.score === 0)).toBe(true);
+    const shown = act(passed.game, { kind: "reveal", now: 20_000 });
+    if (!shown.ok || shown.game.phase.kind !== "show") throw new Error("reveal");
+    expect(shown.game.phase.endsAt).toBe(80_000);
   });
 
   it("opens the board when the pile runs out, and sorts by score then name", () => {
     const game = started(6, { names: ["Zed", "Amy"] });
     const only = { ...game, draw: [] };
-    const shown = act(only, { kind: "reveal" });
+    const shown = act(only, { kind: "reveal", now: 2_000 });
     if (!shown.ok) throw new Error("reveal");
-    const done = act(shown.game, { kind: "score", now: 3_000 });
+    const done = act(shown.game, { kind: "score" });
     expect(done.ok).toBe(true);
     if (!done.ok) return;
     expect(done.game.phase).toEqual({ kind: "board" });
@@ -137,6 +154,11 @@ describe("charades", () => {
       ok: false,
       reason: "Set the timer from 10 to 180 seconds.",
     });
-    expect(timeUp(started(1, { seconds: 30 }, 1_000), 31_000)).toBe(true);
+    const fresh = started(1, { seconds: 30 }, 1_000);
+    expect(timeUp(fresh, 31_000)).toBe(false);
+    const shown = act(fresh, { kind: "reveal", now: 1_000 });
+    if (!shown.ok) throw new Error("reveal");
+    expect(timeUp(shown.game, 31_000)).toBe(true);
+    expect(act(fresh, { kind: "reveal", now: Number.NaN })).toEqual({ ok: false, reason: "Set a clock time." });
   });
 });
