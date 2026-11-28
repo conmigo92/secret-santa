@@ -494,6 +494,21 @@ a.action {
   }
 }
 
+.room-code {
+  margin: 0.2rem 0 0.8rem;
+  color: var(--gold);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.score-row span:last-child {
+  color: var(--gold);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 @keyframes reveal {
   from {
     filter: blur(8px);

@@ -11,11 +11,25 @@ import {
 import { christmasCountdown } from "../domain/calendar";
 import { normalizeName } from "../domain/participants";
 import { el, hollyMark } from "./dom";
+import { mountAwardsParty } from "./awards-party";
 import { mountSiteNav } from "./site-nav";
 
 const KEY = "secret-santa.awards";
 
 export function mountAwards(root: HTMLElement): void {
+  const partyCode = new URLSearchParams(window.location.search).get("room");
+  if (partyCode !== null) {
+    mountAwardsParty(root, {
+      initialCode: partyCode,
+      onExit() {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("room");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+        mountAwards(root);
+      },
+    });
+    return;
+  }
   let game = load();
   let names: string[] = [];
   let nameDraft = "";
@@ -86,6 +100,10 @@ export function mountAwards(root: HTMLElement): void {
     count.addEventListener("input", () => {
       countDraft = count.value;
     });
+    const party = el("button", { className: "ghost draw", text: "Play on everyone's phone", attrs: { type: "button" } });
+    party.addEventListener("click", () => {
+      mountAwardsParty(root, { initialCode: "", onExit: () => mountAwards(root) });
+    });
     const start = el("button", { className: "primary draw", text: "Start awards", attrs: { type: "button" } });
     start.addEventListener("click", () => {
       if (!/^\d+$/.test(countDraft.trim())) {
@@ -109,6 +127,7 @@ export function mountAwards(root: HTMLElement): void {
       form,
       el("div", { className: "field" }, [el("label", { text: "Awards", attrs: { for: "count" } }), count]),
       start,
+      party,
     ]);
     mountSiteNav(shell);
     root.replaceChildren(shell);
@@ -125,7 +144,9 @@ export function mountAwards(root: HTMLElement): void {
 
   function turn(current: AwardsGame): HTMLElement {
     const phase = current.phase;
-    if (phase.kind === "results") return el("div");
+    if (phase.kind === "results" || phase.kind === "party") {
+      return el("p", { className: "quiet", text: "This round is on everyone's phone." });
+    }
     const name = current.people[phase.voterIndex]?.name ?? "";
     const text = promptText(current.prompts[phase.promptIndex] ?? "");
     const block = el("div", { className: "stack" }, [

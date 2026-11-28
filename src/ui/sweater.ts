@@ -12,10 +12,24 @@ import {
 } from "../domain/sweater";
 import { el, hollyMark } from "./dom";
 import { mountSiteNav } from "./site-nav";
+import { mountSweaterParty } from "./sweater-party";
 
 const KEY = "secret-santa.sweater";
 
 export function mountSweater(root: HTMLElement): void {
+  const partyCode = new URLSearchParams(window.location.search).get("room");
+  if (partyCode !== null) {
+    mountSweaterParty(root, {
+      initialCode: partyCode,
+      onExit() {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("room");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+        mountSweater(root);
+      },
+    });
+    return;
+  }
   let game = load();
   let names: string[] = [];
   let nameDraft = "";
@@ -79,6 +93,10 @@ export function mountSweater(root: HTMLElement): void {
       error = "";
       draw();
     });
+    const party = el("button", { className: "ghost draw", text: "Play on everyone's phone", attrs: { type: "button" } });
+    party.addEventListener("click", () => {
+      mountSweaterParty(root, { initialCode: "", onExit: () => mountSweater(root) });
+    });
     const start = el("button", { className: "primary draw", text: "Start voting", attrs: { type: "button" } });
     start.addEventListener("click", () => {
       const started = startSweater(names);
@@ -92,7 +110,7 @@ export function mountSweater(root: HTMLElement): void {
       store(game);
       draw();
     });
-    const shell = el("main", { className: "shell party" }, [header(), form, start]);
+    const shell = el("main", { className: "shell party" }, [header(), form, start, party]);
     mountSiteNav(shell);
     root.replaceChildren(shell);
   }
@@ -103,7 +121,7 @@ export function mountSweater(root: HTMLElement): void {
     if (phase.kind === "cover") body.push(cover(current, phase.voterIndex));
     else if (phase.kind === "ballot") body.push(ballot(current, phase.voterIndex));
     else if (phase.kind === "sealed") body.push(sealed());
-    else body.push(reveal(current));
+    else if (phase.kind === "reveal") body.push(reveal(current));
     const shell = el("main", { className: "shell party" }, body);
     mountSiteNav(shell);
     root.replaceChildren(shell);

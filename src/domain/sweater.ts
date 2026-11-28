@@ -21,6 +21,7 @@ export interface Ballot {
 export type SweaterPhase =
   | { kind: "cover"; voterIndex: number }
   | { kind: "ballot"; voterIndex: number }
+  | { kind: "party" }
   | { kind: "sealed" }
   | { kind: "reveal" };
 
@@ -38,7 +39,11 @@ export interface SweaterWin {
 
 export const SWEATER_SETTINGS = { min: 2, max: 16, nameMax: 40 } as const;
 
-export type SweaterAction = { kind: "ready" } | { kind: "vote"; picks: Record<SweaterCategory, string> } | { kind: "reveal" };
+export type SweaterAction =
+  | { kind: "ready" }
+  | { kind: "vote"; picks: Record<SweaterCategory, string> }
+  | { kind: "cast"; voterId: string; picks: Record<SweaterCategory, string> }
+  | { kind: "reveal" };
 
 export type SweaterResult = { ok: true; game: SweaterGame } | { ok: false; reason: string };
 
@@ -68,12 +73,33 @@ export function startSweater(names: readonly string[]): SweaterResult {
   };
 }
 
+export function openSweaterParty(people: readonly { id: string; name: string }[]): SweaterResult {
+  if (people.length < SWEATER_SETTINGS.min) return { ok: false, reason: "Add at least two contestants." };
+  if (people.length > SWEATER_SETTINGS.max) return { ok: false, reason: "Use 16 contestants or fewer." };
+  const contestants: Contestant[] = [];
+  for (const person of people) {
+    const name = normalizeName(person.name);
+    if (!name || name !== person.name) return { ok: false, reason: "Enter a name." };
+    if ([...name].length > SWEATER_SETTINGS.nameMax) return { ok: false, reason: "Use a shorter name (40 characters or fewer)." };
+    if (person.id.length === 0 || contestants.some((existing) => existing.id === person.id)) {
+      return { ok: false, reason: "That voter is not in this contest." };
+    }
+    if (contestants.some((existing) => existing.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
+      return { ok: false, reason: "That name is already on the list." };
+    }
+    contestants.push({ id: person.id, name });
+  }
+  return { ok: true, game: { contestants, ballots: [], phase: { kind: "party" } } };
+}
+
 export function act(game: SweaterGame, action: SweaterAction): SweaterResult {
   switch (action.kind) {
     case "ready":
       return ready(game);
     case "vote":
       return vote(game, action.picks);
+    case "cast":
+      return cast(game, action.voterId, action.picks);
     case "reveal":
       return reveal(game);
   }
@@ -105,6 +131,8 @@ export function parseSweater(value: unknown): SweaterGame | null {
   if (!ballots || !phase) return null;
   if (phase.kind === "cover" || phase.kind === "ballot") {
     if (ballots.length !== phase.voterIndex) return null;
+  } else if (phase.kind === "party") {
+    if (ballots.length > contestants.length) return null;
   } else if (ballots.length !== contestants.length) {
     return null;
   }
@@ -112,6 +140,7 @@ export function parseSweater(value: unknown): SweaterGame | null {
 }
 
 function ready(game: SweaterGame): SweaterResult {
+  if (game.phase.kind === "party") return { ok: false, reason: "This contest is on everyone's phone." };
   if (game.phase.kind === "sealed" || game.phase.kind === "reveal") {
     return { ok: false, reason: "Voting is closed." };
   }
@@ -124,13 +153,8 @@ function vote(game: SweaterGame, picks: Record<SweaterCategory, string>): Sweate
   if (game.phase.kind !== "ballot") return { ok: false, reason: "Voting is closed." };
   const voter = game.contestants[game.phase.voterIndex];
   if (!voter) return { ok: false, reason: "That voter is not in this contest." };
-  for (const category of SWEATER_CATEGORIES) {
-    const pick = picks[category.id];
-    if (!game.contestants.some((person) => person.id === pick)) {
-      return { ok: false, reason: "Pick someone in every category." };
-    }
-    if (pick === voter.id) return { ok: false, reason: "You can't vote for yourself." };
-  }
+  const error = pickError(game, voter.id, picks);
+  if (error) return { ok: false, reason: error };
   const ballot: Ballot = {
     voterId: voter.id,
     picks: { ugliest: picks.ugliest, creative: picks.creative, festive: picks.festive },
@@ -140,6 +164,30 @@ function vote(game: SweaterGame, picks: Record<SweaterCategory, string>): Sweate
   const phase: SweaterPhase =
     next >= game.contestants.length ? { kind: "sealed" } : { kind: "cover", voterIndex: next };
   return { ok: true, game: clone({ ...game, ballots }, phase) };
+}
+
+function cast(game: SweaterGame, voterId: string, picks: Record<SweaterCategory, string>): SweaterResult {
+  if (game.phase.kind !== "party") return { ok: false, reason: "Voting is closed." };
+  if (!game.contestants.some((person) => person.id === voterId)) return { ok: false, reason: "That voter is not in this contest." };
+  if (game.ballots.some((ballot) => ballot.voterId === voterId)) return { ok: false, reason: "You already voted." };
+  const error = pickError(game, voterId, picks);
+  if (error) return { ok: false, reason: error };
+  const ballot: Ballot = {
+    voterId,
+    picks: { ugliest: picks.ugliest, creative: picks.creative, festive: picks.festive },
+  };
+  const ballots = [...game.ballots, ballot];
+  const phase: SweaterPhase = ballots.length >= game.contestants.length ? { kind: "sealed" } : { kind: "party" };
+  return { ok: true, game: clone({ ...game, ballots }, phase) };
+}
+
+function pickError(game: SweaterGame, voterId: string, picks: Record<SweaterCategory, string>): string | null {
+  for (const category of SWEATER_CATEGORIES) {
+    const pick = picks[category.id];
+    if (!game.contestants.some((person) => person.id === pick)) return "Pick someone in every category.";
+    if (pick === voterId) return "You can't vote for yourself.";
+  }
+  return null;
 }
 
 function reveal(game: SweaterGame): SweaterResult {
@@ -192,7 +240,7 @@ function parseBallots(value: unknown, ids: Set<string>): Ballot[] | null {
 
 function parsePhase(value: unknown, count: number, ballots: number): SweaterPhase | null {
   if (!isRecord(value) || typeof value.kind !== "string") return null;
-  if (value.kind === "sealed" || value.kind === "reveal") {
+  if (value.kind === "party" || value.kind === "sealed" || value.kind === "reveal") {
     if (!exactKeys(value, ["kind"])) return null;
     return { kind: value.kind };
   }

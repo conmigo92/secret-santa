@@ -16,6 +16,7 @@ export interface AwardVote {
 export type AwardsPhase =
   | { kind: "cover"; promptIndex: number; voterIndex: number }
   | { kind: "vote"; promptIndex: number; voterIndex: number }
+  | { kind: "party"; promptIndex: number }
   | { kind: "results" };
 
 export interface AwardsGame {
@@ -36,7 +37,10 @@ export const AWARD_SETTINGS = {
   nameMax: 40,
 } as const;
 
-export type AwardsAction = { kind: "ready" } | { kind: "vote"; choiceId: string };
+export type AwardsAction =
+  | { kind: "ready" }
+  | { kind: "vote"; choiceId: string }
+  | { kind: "cast"; voterId: string; choiceId: string };
 
 export type AwardsResult = { ok: true; game: AwardsGame } | { ok: false; reason: string };
 
@@ -70,7 +74,30 @@ export function startAwards(names: readonly string[], count: number, rng: Rng): 
   };
 }
 
+export function openAwardsParty(people: readonly { id: string; name: string }[], prompts: readonly string[]): AwardsResult {
+  if (people.length < AWARD_SETTINGS.people.min) return { ok: false, reason: "Add at least two people." };
+  if (people.length > AWARD_SETTINGS.people.max) return { ok: false, reason: "Use 16 people or fewer." };
+  const cleaned: AwardPerson[] = [];
+  for (const person of people) {
+    const name = normalizeName(person.name);
+    if (!name || name !== person.name) return { ok: false, reason: "Enter a name." };
+    if ([...name].length > AWARD_SETTINGS.nameMax) return { ok: false, reason: "Use a shorter name (40 characters or fewer)." };
+    if (person.id.length === 0 || cleaned.some((existing) => existing.id === person.id)) {
+      return { ok: false, reason: "That voter is not in this game." };
+    }
+    if (cleaned.some((existing) => existing.name.localeCompare(name, undefined, { sensitivity: "accent" }) === 0)) {
+      return { ok: false, reason: "That name is already on the list." };
+    }
+    cleaned.push({ id: person.id, name });
+  }
+  const chosen = parsePrompts(prompts);
+  if (!chosen) return { ok: false, reason: "Set the award count from 1 to 12." };
+  return { ok: true, game: { people: cleaned, prompts: chosen, votes: [], phase: { kind: "party", promptIndex: 0 } } };
+}
+
 export function act(game: AwardsGame, action: AwardsAction): AwardsResult {
+  if (action.kind === "cast") return castVote(game, action.voterId, action.choiceId);
+  if (game.phase.kind === "party") return { ok: false, reason: "This round is on everyone's phone." };
   if (game.phase.kind === "results") return { ok: false, reason: "The awards are already up." };
   if (action.kind === "ready") {
     if (game.phase.kind === "vote") return { ok: false, reason: "The vote is already open." };
@@ -120,6 +147,26 @@ export function parseAwards(value: unknown): AwardsGame | null {
   const phase = parsePhase(value.phase, people.length, prompts.length);
   if (!votes || !phase) return null;
   return { people, prompts, votes, phase };
+}
+
+function castVote(game: AwardsGame, voterId: string, choiceId: string): AwardsResult {
+  if (game.phase.kind === "results") return { ok: false, reason: "The awards are already up." };
+  if (game.phase.kind !== "party") return { ok: false, reason: "Hand over the phone first." };
+  const promptId = game.prompts[game.phase.promptIndex];
+  if (!promptId) return { ok: false, reason: "That vote is not in this game." };
+  if (!game.people.some((person) => person.id === voterId)) return { ok: false, reason: "That voter is not in this game." };
+  if (!game.people.some((person) => person.id === choiceId)) return { ok: false, reason: "Pick someone on the list." };
+  if (choiceId === voterId) return { ok: false, reason: "You can't vote for yourself." };
+  if (game.votes.some((vote) => vote.promptId === promptId && vote.voterId === voterId)) {
+    return { ok: false, reason: "You already voted." };
+  }
+  const votes = [...game.votes, { promptId, voterId, choiceId }];
+  if (votes.filter((vote) => vote.promptId === promptId).length < game.people.length) {
+    return { ok: true, game: clone({ ...game, votes }, game.phase) };
+  }
+  const promptIndex = game.phase.promptIndex + 1;
+  if (promptIndex >= game.prompts.length) return { ok: true, game: clone({ ...game, votes }, { kind: "results" }) };
+  return { ok: true, game: clone({ ...game, votes }, { kind: "party", promptIndex }) };
 }
 
 function winners(game: AwardsGame, promptId: string): string[] {
@@ -183,6 +230,13 @@ function parsePhase(value: unknown, people: number, prompts: number): AwardsPhas
   if (value.kind === "results") {
     if (!exactKeys(value, ["kind"])) return null;
     return { kind: "results" };
+  }
+  if (value.kind === "party") {
+    if (!exactKeys(value, ["kind", "promptIndex"])) return null;
+    if (typeof value.promptIndex !== "number" || !Number.isInteger(value.promptIndex) || value.promptIndex < 0 || value.promptIndex >= prompts) {
+      return null;
+    }
+    return { kind: "party", promptIndex: value.promptIndex };
   }
   if ((value.kind !== "cover" && value.kind !== "vote") || !exactKeys(value, ["kind", "promptIndex", "voterIndex"])) {
     return null;
