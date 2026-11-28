@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encodeLink } from "../src/domain/link";
 import { rootHasRevealHash, secretSantaRevealUrl } from "../src/domain/root-route";
 import { gameLinks } from "../src/ui/game-catalog";
+import { navLinks, pageFromPath } from "../src/ui/site-nav";
 
 describe("game list", () => {
   it("lists each game once, with a play path and a how-to path", () => {
@@ -41,6 +42,29 @@ describe("game list", () => {
     ]);
     expect(games.map((game) => game.order)).toEqual(games.map((_, index) => index));
     expect(games.every((game) => game.pitch.length > 0)).toBe(true);
+  });
+
+  it("builds the menu from Home plus each game, without how-to links", () => {
+    const games = gameLinks();
+    expect(navLinks(games, "Home")).toEqual([
+      { href: "", label: "Home" },
+      ...games.map((game) => ({ href: game.href, label: game.label })),
+    ]);
+  });
+});
+
+describe("current page", () => {
+  const base = "/secret-santa/";
+
+  it("treats the site root as Home", () => {
+    expect(pageFromPath("/secret-santa/", base)).toBe("");
+    expect(pageFromPath("/secret-santa/index.html", base)).toBe("");
+  });
+
+  it("keeps a game path and a how-to path", () => {
+    expect(pageFromPath("/secret-santa/trivia/", base)).toBe("trivia/");
+    expect(pageFromPath("/secret-santa/how-to/trivia/", base)).toBe("how-to/trivia/");
+    expect(pageFromPath("/secret-santa/how-to/trivia/index.html", base)).toBe("how-to/trivia/");
   });
 });
 

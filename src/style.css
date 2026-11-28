@@ -86,7 +86,8 @@ body {
 .shell {
   width: min(100% - 2rem, 34rem);
   margin-inline: auto;
-  padding-block: 2.75rem 4.5rem;
+  padding-top: 4.25rem;
+  padding-bottom: 4.5rem;
 }
 
 .mast {
@@ -300,7 +301,7 @@ a.action {
 }
 
 .slip {
-  padding-top: 8vh;
+  padding-top: max(8vh, 4.25rem);
 }
 
 .gift {
