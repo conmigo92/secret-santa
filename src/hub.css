@@ -28,12 +28,40 @@
   --rise-at: 1.36s;
   --rise: 0.64s;
   --rise-gap: 0.2s;
+  --open-gap: 0.75rem;
   position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
   margin-top: max(8.7rem, calc(5.3rem + 11vw));
+}
+
+.game-box.is-open {
+  flex: none;
+  margin-top: var(--open-gap);
+  transition: margin-top 300ms var(--ease-smooth);
+}
+
+.game-box.is-open .gift-wrap {
+  display: none;
+}
+
+.hub-clip:has(.game-box.is-open) {
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+.shell.hub:has(.game-box.is-open) {
+  height: auto;
+}
+
+.game-box.is-open .box-body,
+.game-box.is-open .game-cards {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
 }
 
 .game-box.is-opening {
@@ -273,7 +301,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .game-box {
-    margin-top: 0.75rem;
+    margin-top: var(--open-gap);
+  }
+
+  .game-box.is-open {
+    transition: none;
   }
 
   .gift-wrap,
