@@ -42,6 +42,7 @@ export function mountHub(root: HTMLElement): void {
     el("div", { className: "box-body" }, [cards, replay]),
   ]);
   replay.addEventListener("click", () => restartOpening(box));
+  watchOpened(box);
 
   const shell = el("main", { className: "shell hub" }, [
     el("header", { className: "mast" }, [
@@ -57,8 +58,44 @@ export function mountHub(root: HTMLElement): void {
   root.replaceChildren(el("div", { className: "hub-clip" }, [shell]));
 }
 
+let restarting = false;
+
 function restartOpening(box: HTMLElement): void {
+  restarting = true;
+  window.scrollTo(0, 0);
+  box.classList.remove("is-open");
   box.classList.remove("is-opening");
   void box.offsetWidth;
   box.classList.add("is-opening");
+  restarting = false;
+}
+
+function watchOpened(box: HTMLElement): void {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const settle = (): void => {
+    box.classList.add("is-open");
+  };
+  box.addEventListener("animationend", (event) => {
+    if (restarting || !finishedOpening(event, box) || stillOpening(box)) return;
+    settle();
+  });
+  if (motion.matches) settle();
+  motion.addEventListener("change", () => {
+    if (motion.matches) settle();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && !stillOpening(box)) settle();
+  });
+}
+
+function finishedOpening(event: AnimationEvent, box: HTMLElement): boolean {
+  if (event.animationName !== "card-rise") return false;
+  const cards = box.querySelectorAll(".game-card");
+  return event.target === cards[cards.length - 1];
+}
+
+function stillOpening(box: HTMLElement): boolean {
+  return box.getAnimations({ subtree: true }).some((anim) => {
+    return anim.playState === "running" || anim.playState === "paused";
+  });
 }
