@@ -70,7 +70,7 @@ export function mountOrganizer(root: HTMLElement): void {
   ]);
 
   const budgetInput = el("input", {
-    attrs: { id: "budget", name: "budget", type: "text", placeholder: "$25", autocomplete: "off" },
+    attrs: { id: "budget", name: "budget", type: "text", autocomplete: "off" },
   });
   budgetInput.value = saved?.budget ?? "";
   const dateInput = el("input", {
@@ -78,7 +78,6 @@ export function mountOrganizer(root: HTMLElement): void {
       id: "exchange-date",
       name: "exchange-date",
       type: "text",
-      placeholder: "Christmas Eve, after dinner",
       autocomplete: "off",
     },
   });
@@ -87,8 +86,8 @@ export function mountOrganizer(root: HTMLElement): void {
   const notes = el("div", { className: "stack" }, [
     el("h2", { text: "Note" }),
     el("p", { className: "quiet", text: "Optional. Copied onto every private link." }),
-    field("Budget", "budget", budgetInput),
-    field("Exchange", "exchange-date", dateInput),
+    field("Budget", "budget", budgetInput, "e.g. $25"),
+    field("Exchange", "exchange-date", dateInput, "e.g. Christmas Eve, after dinner"),
   ]);
 
   const drawError = alert();
@@ -360,11 +359,14 @@ export function mountOrganizer(root: HTMLElement): void {
   }
 }
 
-function field(label: string, id: string, control: HTMLElement): HTMLDivElement {
-  return el("div", { className: "field" }, [
-    el("label", { text: label, attrs: { for: id } }),
-    control,
-  ]);
+function field(label: string, id: string, control: HTMLElement, example?: string): HTMLDivElement {
+  const nodes: HTMLElement[] = [el("label", { text: label, attrs: { for: id } })];
+  if (example) {
+    nodes.push(el("p", { className: "example", text: example, attrs: { id: `${id}-hint` } }));
+    control.setAttribute("aria-describedby", `${id}-hint`);
+  }
+  nodes.push(control);
+  return el("div", { className: "field" }, nodes);
 }
 
 function alert(): HTMLParagraphElement {
