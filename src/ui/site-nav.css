@@ -52,6 +52,7 @@ textarea {
   width: min(18.5rem, calc(100vw - 3.25rem));
   height: 100%;
   max-height: none;
+  flex-direction: column;
   margin: 0;
   padding: 0.85rem 0.85rem 1.25rem;
   border: 0;
@@ -63,7 +64,6 @@ textarea {
 
 .site-drawer[open] {
   display: flex;
-  flex-direction: column;
   transform: translateX(0);
 }
 
@@ -83,6 +83,11 @@ textarea {
 
 .site-drawer,
 .site-drawer::backdrop {
+  transition: none;
+}
+
+.site-drawer[open],
+.site-drawer[open]::backdrop {
   transition:
     transform 220ms ease,
     opacity 220ms ease,
@@ -133,7 +138,9 @@ html:has(dialog.site-drawer[open]) body {
 
 @media (prefers-reduced-motion: reduce) {
   .site-drawer,
-  .site-drawer::backdrop {
+  .site-drawer[open],
+  .site-drawer::backdrop,
+  .site-drawer[open]::backdrop {
     transition: none;
   }
 }
